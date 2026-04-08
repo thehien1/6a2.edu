@@ -1,0 +1,328 @@
+```react
+import React, { useState, useEffect } from 'react';
+import { initializeApp } from 'firebase/app';
+import { 
+  getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken 
+} from 'firebase/auth';
+import { 
+  getFirestore, collection, doc, setDoc, getDoc, onSnapshot, serverTimestamp, updateDoc 
+} from 'firebase/firestore';
+import { 
+  Shield, Users, UserCircle, Search, 
+  CheckCircle2, Bell, Clock, Send, Calendar,
+  ChevronRight, Info, Megaphone, 
+  Newspaper, MapPin, Menu, X, GraduationCap,
+  Table as TableIcon, Sun, BookOpen, Edit3, Save, Plus, Trash2
+} from 'lucide-react';
+
+const firebaseConfig = JSON.parse(__firebase_config);
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'moet-hien-6a2-live';
+
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [view, setView] = useState('home');
+  const [members, setMembers] = useState([]);
+  const [schedule, setSchedule] = useState({});
+  const [myProfile, setMyProfile] = useState(null);
+  const [isEditMode, setIsEditMode] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  // Khởi tạo Auth
+  useEffect(() => {
+    const initAuth = async () => {
+      if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+        await signInWithCustomToken(auth, __initial_auth_token);
+      } else {
+        await signInAnonymously(auth);
+      }
+    };
+    initAuth();
+    const unsubscribe = onAuthStateChanged(auth, (u) => {
+      setUser(u);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // Lấy dữ liệu từ Cloud (Firestore)
+  useEffect(() => {
+    if (!user) return;
+
+    // 1. Lấy danh sách thành viên
+    const unsubMembers = onSnapshot(
+      collection(db, 'artifacts', appId, 'public', 'data', 'members'),
+      (snap) => {
+        const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        setMembers(list);
+        
+        // Tìm profile của chính bạn Hiền dựa trên UID hoặc tên
+        const currentProfile = list.find(m => m.id === user.uid) || list[0];
+        setMyProfile(currentProfile);
+        setLoading(false);
+      },
+      (err) => console.error(err)
+    );
+
+    // 2. Lấy thời khóa biểu từ Cloud
+    const unsubSchedule = onSnapshot(
+      doc(db, 'artifacts', appId, 'public', 'data', 'timetable'),
+      (snap) => {
+        if (snap.exists()) {
+          setSchedule(snap.data().days || {});
+        } else {
+          // Nếu chưa có trên cloud, tạo mẫu ban đầu
+          const defaultSchedule = {
+            "Thứ 2": [{ time: "Tiết 1", subject: "Chào cờ", teacher: "GVCN" }],
+            "Thứ 3": [{ time: "Tiết 1", subject: "Toán", teacher: "Cô Hà" }]
+          };
+          setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'timetable'), { days: defaultSchedule });
+        }
+      }
+    );
+
+    return () => {
+      unsubMembers();
+      unsubSchedule();
+    };
+  }, [user]);
+
+  // Hàm cập nhật thời khóa biểu lên Cloud
+  const updateScheduleOnCloud = async (newSchedule) => {
+    try {
+      await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'timetable'), { days: newSchedule });
+      alert("Đã lưu thay đổi thời khóa biểu lên hệ thống!");
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  // Hàm thêm học sinh mới vào danh sách
+  const addNewStudent = async () => {
+    const name = prompt("Nhập tên học sinh mới:");
+    if (!name) return;
+    const id = "STUDENT_" + Date.now();
+    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'members', id), {
+      name: name.toUpperCase(),
+      studentId: "6A2-" + Math.floor(Math.random() * 1000000),
+      group: 1,
+      role: "Học sinh"
+    });
+  };
+
+  const NavItem = ({ id, label, icon }) => (
+    <button 
+      onClick={() => setView(id)}
+      className={`px-4 py-4 text-[10px] font-black flex items-center gap-2 transition uppercase tracking-widest ${view === id ? 'bg-[#004a95] text-white shadow-[inset_0_-4px_0_0_#ffd400]' : 'text-blue-100 hover:bg-[#004a95]'}`}
+    >
+      {icon} {label}
+    </button>
+  );
+
+  if (loading) return (
+    <div className="h-screen flex items-center justify-center bg-blue-900 text-white font-black animate-pulse uppercase tracking-[0.5em]">
+      Đang kết nối cơ sở dữ liệu lớp 6A2...
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-[#f8fafc] text-slate-800">
+      {/* HEADER TỔNG QUAN */}
+      <header className="bg-white border-b-4 border-[#004a95] shadow-md sticky top-0 z-50">
+        <div className="max-w-7xl mx-auto px-4 py-4 flex flex-col md:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 bg-[#004a95] rounded-xl flex items-center justify-center text-white shadow-lg">
+              <GraduationCap size={28} />
+            </div>
+            <div>
+              <h1 className="text-[#004a95] text-lg font-black uppercase leading-tight">Lớp 6A2 - Admin Hiền</h1>
+              <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Hệ thống quản lý dữ liệu trực tuyến</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <button 
+              onClick={() => setIsEditMode(!isEditMode)}
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-[10px] font-black uppercase transition shadow-md ${isEditMode ? 'bg-green-600 text-white' : 'bg-[#ffd400] text-blue-900'}`}
+            >
+              {isEditMode ? <Save size={14}/> : <Edit3 size={14}/>}
+              {isEditMode ? "Đang ở chế độ sửa" : "Bật chế độ chỉnh sửa"}
+            </button>
+            <div className="hidden md:block h-8 w-[1px] bg-slate-200"></div>
+            <div className="flex items-center gap-2">
+               <span className="text-[10px] font-black text-blue-900 uppercase">{myProfile?.name}</span>
+            </div>
+          </div>
+        </div>
+
+        <nav className="bg-[#005bb7]">
+          <div className="max-w-7xl mx-auto flex overflow-x-auto">
+            <NavItem id="home" label="Trang chủ" icon={<Newspaper size={14}/>}/>
+            <NavItem id="schedule" label="Thời khóa biểu" icon={<TableIcon size={14}/>}/>
+            <NavItem id="database" label="Danh sách lớp" icon={<Users size={14}/>}/>
+          </div>
+        </nav>
+      </header>
+
+      <main className="max-w-7xl mx-auto p-4 md:p-8">
+        {/* VIEW: TRANG CHỦ */}
+        {view === 'home' && (
+          <div className="grid md:grid-cols-3 gap-6">
+            <div className="md:col-span-2 space-y-6">
+               <div className="bg-gradient-to-br from-blue-900 to-blue-700 p-8 rounded-[2rem] text-white shadow-xl relative overflow-hidden">
+                  <div className="relative z-10">
+                    <h2 className="text-3xl font-black uppercase tracking-tighter">Chào bạn Hiền!</h2>
+                    <p className="mt-2 text-blue-100 font-medium italic">Hôm nay lớp 6A2 có {members.length} học sinh đang trực tuyến.</p>
+                    <div className="mt-8 flex gap-4">
+                       <button onClick={() => setView('schedule')} className="bg-white text-blue-900 px-6 py-3 rounded-xl font-black text-[10px] uppercase shadow-lg">Xem lịch học</button>
+                       <button onClick={() => setView('database')} className="bg-blue-600 text-white px-6 py-3 rounded-xl font-black text-[10px] uppercase shadow-lg border border-blue-400">Quản lý lớp</button>
+                    </div>
+                  </div>
+                  <Users size={150} className="absolute right-[-20px] bottom-[-20px] opacity-10"/>
+               </div>
+
+               <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-100">
+                  <h3 className="font-black text-xs uppercase mb-4 flex items-center gap-2 text-blue-900"><Bell size={16}/> Thông báo quan trọng</h3>
+                  <div className="p-4 bg-yellow-50 border-l-4 border-yellow-400 rounded-r-xl">
+                     <p className="text-xs font-bold text-yellow-800 italic uppercase leading-relaxed">
+                        "Bạn Hiền có thể bật Chế độ chỉnh sửa để thay đổi trực tiếp nội dung trên web mà không cần viết lại code!"
+                     </p>
+                  </div>
+               </div>
+            </div>
+
+            <div className="space-y-6">
+               <div className="bg-white rounded-3xl shadow-sm border p-6">
+                  <h4 className="font-black text-[10px] uppercase text-slate-400 mb-4 tracking-widest">Trạng thái hệ thống</h4>
+                  <div className="space-y-4">
+                     <div className="flex justify-between items-center">
+                        <span className="text-xs font-black uppercase">Đám mây:</span>
+                        <span className="text-[10px] font-black text-green-600 uppercase flex items-center gap-1"><CheckCircle2 size={12}/> Đã kết nối</span>
+                     </div>
+                     <div className="flex justify-between items-center">
+                        <span className="text-xs font-black uppercase">Quyền Admin:</span>
+                        <span className="text-[10px] font-black text-blue-600 uppercase">Trịnh Phương Thế Hiền</span>
+                     </div>
+                  </div>
+               </div>
+            </div>
+          </div>
+        )}
+
+        {/* VIEW: THỜI KHÓA BIỂU (CÓ THỂ SỬA TRỰC TIẾP) */}
+        {view === 'schedule' && (
+          <div className="space-y-6">
+            <div className="flex justify-between items-center">
+               <h2 className="text-2xl font-black text-blue-900 uppercase">Thời khóa biểu 6A2</h2>
+               {isEditMode && (
+                 <button onClick={() => updateScheduleOnCloud(schedule)} className="bg-green-600 text-white px-6 py-3 rounded-xl font-black text-[10px] uppercase shadow-lg flex items-center gap-2">
+                    <Save size={16}/> Lưu mọi thay đổi lên Cloud
+                 </button>
+               )}
+            </div>
+            <div className="grid md:grid-cols-5 gap-4 overflow-x-auto pb-4">
+              {Object.keys(schedule).map(day => (
+                <div key={day} className="min-w-[200px] bg-white rounded-2xl border-2 border-slate-100 overflow-hidden shadow-sm">
+                  <div className="bg-slate-50 p-4 text-center font-black uppercase text-xs border-b">{day}</div>
+                  <div className="p-3 space-y-3">
+                    {schedule[day].map((s, idx) => (
+                      <div key={idx} className="p-3 bg-slate-50 rounded-xl border border-slate-100 group">
+                        {isEditMode ? (
+                          <input 
+                            value={s.subject} 
+                            onChange={(e) => {
+                              const newSched = {...schedule};
+                              newSched[day][idx].subject = e.target.value;
+                              setSchedule(newSched);
+                            }}
+                            className="w-full bg-white border border-blue-200 rounded p-1 text-[10px] font-black uppercase focus:ring-2 ring-blue-500 outline-none"
+                          />
+                        ) : (
+                          <p className="text-[11px] font-black text-slate-800 uppercase leading-tight">{s.subject}</p>
+                        )}
+                        <p className="text-[9px] font-bold text-slate-400 mt-1 uppercase italic">{s.teacher}</p>
+                      </div>
+                    ))}
+                    {isEditMode && (
+                      <button 
+                        onClick={() => {
+                          const newSched = {...schedule};
+                          newSched[day].push({ time: `Tiết ${newSched[day].length + 1}`, subject: "Môn mới", teacher: "GV bộ môn" });
+                          setSchedule(newSched);
+                        }}
+                        className="w-full py-2 border-2 border-dashed border-slate-200 rounded-xl text-slate-400 hover:text-blue-500 hover:border-blue-300 transition-all"
+                      >
+                        <Plus size={16} className="mx-auto"/>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* VIEW: DANH SÁCH LỚP (CÓ THỂ THÊM/XÓA) */}
+        {view === 'database' && (
+           <div className="bg-white rounded-3xl shadow-xl overflow-hidden border">
+              <div className="p-8 border-b bg-slate-50 flex justify-between items-center">
+                 <h2 className="text-2xl font-black text-blue-900 uppercase">Danh sách học sinh</h2>
+                 {isEditMode && (
+                   <button onClick={addNewStudent} className="bg-blue-600 text-white px-6 py-3 rounded-xl font-black text-[10px] uppercase shadow-lg flex items-center gap-2">
+                      <Plus size={16}/> Thêm học sinh
+                   </button>
+                 )}
+              </div>
+              <div className="p-4 md:p-8">
+                <table className="w-full text-left">
+                  <thead>
+                    <tr className="bg-blue-900 text-white text-[10px] font-black uppercase tracking-widest">
+                      <th className="p-4 rounded-l-xl text-center">STT</th>
+                      <th className="p-4">Họ và Tên</th>
+                      <th className="p-4">Mã định danh</th>
+                      {isEditMode && <th className="p-4 rounded-r-xl text-center">Thao tác</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {members.map((m, i) => (
+                      <tr key={m.id} className="hover:bg-blue-50 transition">
+                        <td className="p-4 text-center font-bold text-slate-400 text-xs">{i+1}</td>
+                        <td className="p-4 font-black text-slate-800 text-xs uppercase">{m.name}</td>
+                        <td className="p-4 font-mono text-[10px] font-black text-blue-700 tracking-tighter">{m.studentId}</td>
+                        {isEditMode && (
+                          <td className="p-4 text-center">
+                            <button 
+                              onClick={async () => {
+                                if(confirm(`Xóa bạn ${m.name} khỏi danh sách?`)) {
+                                  // Lưu ý: Trong môi trường iframe thực tế sẽ dùng modal tùy chỉnh
+                                  // Ở đây giả định admin đồng ý xóa
+                                  await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'members', m.id), { 
+                                    status: 'deleted' // Hoặc deleteDoc nếu có quyền
+                                  });
+                                }
+                              }}
+                              className="text-red-400 hover:text-red-600 transition"
+                            >
+                              <Trash2 size={16}/>
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+           </div>
+        )}
+      </main>
+
+      <footer className="max-w-7xl mx-auto p-10 text-center border-t border-slate-200">
+         <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.3em]">Hệ thống quản trị thời gian thực của Admin Hiền • 2026</p>
+      </footer>
+    </div>
+  );
+}
+
+```
+          
